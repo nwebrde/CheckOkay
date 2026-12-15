@@ -94,10 +94,7 @@ spec:
               name: mysql
           env:
             - name: MYSQL_DATABASE
-              valueFrom:
-                configMapRef:
-                  name: checkokay-config
-                  key: DATABASE
+              value: "initio"
             - name: MYSQL_ROOT_PASSWORD
               valueFrom:
                 secretKeyRef:
@@ -132,10 +129,7 @@ spec:
             - name: REDIS_PORT
               value: "6379"
             - name: REDIS_DB
-              valueFrom:
-                configMapRef:
-                  name: checkokay-config
-                  key: REDIS_DB
+              value: "0"
             - name: REDIS_PASSWORD
               valueFrom:
                 secretKeyRef:
