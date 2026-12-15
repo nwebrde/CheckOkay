@@ -1,0 +1,37 @@
+# Public marketing site on checkokay.com (app itself stays on app.checkokay.com).
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: checkokay-website
+  namespace: checkokay-website
+  annotations:
+    # NOTE: TLS is terminated by the Cloudflare tunnel (cloudflared in ns default),
+    # not by cert-manager on this cluster.
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - checkokay.com
+        - www.checkokay.com
+      secretName: checkokay-website-tls
+  rules:
+    - host: checkokay.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: checkokay-website
+                port:
+                  number: 80
+    - host: www.checkokay.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: checkokay-website
+                port:
+                  number: 80

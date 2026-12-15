@@ -1,0 +1,50 @@
+# CheckOkay-website: stateless marketing site (separate repo
+# github.com/nwebrde/CheckOkay-website). No database, no queues —
+# safe to scale horizontally, unlike the main app pod.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkokay-website
+  namespace: checkokay-website
+  labels:
+    app: checkokay-website
+spec:
+  replicas: 2
+  selector:
+    matchLabels:
+      app: checkokay-website
+  template:
+    metadata:
+      labels:
+        app: checkokay-website
+    spec:
+      containers:
+        - name: web
+          image: ghcr.io/nwebrde/checkokay-website:latest
+          imagePullPolicy: Always
+          ports:
+            - containerPort: 3000
+              name: http
+          env:
+            - name: NODE_ENV
+              value: "production"
+            - name: HOSTNAME
+              value: "0.0.0.0"
+          readinessProbe:
+            httpGet:
+              path: /
+              port: http
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          livenessProbe:
+            tcpSocket:
+              port: http
+            initialDelaySeconds: 30
+            periodSeconds: 20
+          resources:
+            requests:
+              cpu: 100m
+              memory: 256Mi
+            limits:
+              cpu: "1"
+              memory: 1Gi

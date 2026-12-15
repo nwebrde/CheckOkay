@@ -1,0 +1,40 @@
+# Assumes the Rancher cluster's default ingress controller (nginx) with class "nginx"
+# and cert-manager for TLS. Adjust annotations/hosts to your cluster setup.
+apiVersion: networking.k8s.io/v1
+kind: Ingress
+metadata:
+  name: checkokay
+  namespace: checkokay
+  annotations:
+    # NOTE: this cluster has no cert-manager; TLS is terminated by the Cloudflare
+    # tunnel (cloudflared in ns default), which routes the hostnames to this Service.
+    nginx.ingress.kubernetes.io/proxy-body-size: "25m"
+spec:
+  ingressClassName: nginx
+  tls:
+    - hosts:
+        - app.checkokay.com
+        - queues.checkokay.com
+      secretName: checkokay-tls
+  rules:
+    - host: app.checkokay.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: checkokay
+                port:
+                  number: 80
+    # BullMQ viewer (replaces dokku app "checkokay-bullmq-viewer")
+    - host: queues.checkokay.com
+      http:
+        paths:
+          - path: /
+            pathType: Prefix
+            backend:
+              service:
+                name: checkokay
+                port:
+                  number: 4000

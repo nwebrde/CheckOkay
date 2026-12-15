@@ -18,10 +18,12 @@ To run a built image, execute
 docker run -p 3000:3000 ghcr.io/nwebrde/checkokay
 ```
 
-To deploy a built docker image to our hosting dokku server, run
-```sh
-docker image save ghcr.io/nwebrde/checkokay:latest | ssh -i /Users/niklasweber/.ssh/dokku.key ubuntu@dokku-ssh.nweber.de dokku git:load-image checkokay ghcr.io/nwebrde/checkokay:latest
-```
+To deploy to the Rancher Kubernetes cluster, everything under `k8s/` is deployed
+automatically via Fleet GitOps (GitRepo `checkokay` in `fleet-local`, see `fleet/gitrepo.yaml`).
+The app pod contains the Next.js app + MySQL sidecar + Redis/BullMQ sidecar + bullmq-viewer.
+Bootstrap once with `kubectl apply -f fleet/gitrepo.yaml`; the secret is created
+out-of-band from `fleet/secret.example.yaml` (never applied by Fleet).
+See `k8s/MIGRATION.md` for the full migration plan from dokku (MySQL dump + Redis RDB for the BullMQ queues).
 
 To upload to ghcr, run
 ```sh
@@ -42,9 +44,9 @@ This command generates migration files. These migrations can then be applied to 
 cd packages/db
 yarn migrations:push-local
 ```
-Host database migrations are applied automatically on push, they can be executed manually by running
+Host database migrations are applied automatically on container start (the image CMD runs them before the server), they can be executed manually by running
 ```sh
-dokku run checkokay /bin/sh -c 'cd packages/db; node dist/migrate.js'
+kubectl -n checkokay exec deploy/checkokay -c app -- sh -c 'cd packages/db; node dist/migrate.js'
 ```
 
 ## Environment variables
@@ -66,7 +68,8 @@ Runs the database migration on the dokku server.
 Important!: App must already be deployed to dokku. This GitHub Action only pushes changes to dokku app (see Setup Dokku Server and App, step 9)
 
 
-## Setup Dokku Server and App
+## Setup Dokku Server and App (legacy, pre-Kubernetes)
+The app now runs on Rancher Kubernetes (see `k8s/`). The dokku steps below are kept for reference/rollback only.
 1. Install Dokku by following https://dokku.com/docs~v0.8.2/getting-started/installation/#1-install-dokku
 2. Setup cloudflare tunnel
 3. Add a new dokku app with

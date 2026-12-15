@@ -1,0 +1,24 @@
+# Fleet GitOps entrypoint for CheckOkay.
+# Apply ONCE to bootstrap (the only direct kubectl apply needed):
+#   kubectl apply -f fleet/gitrepo.yaml
+# Afterwards Fleet deploys everything under k8s/ from this repo automatically.
+# The k8s/secret.example.yaml is a TEMPLATE only and is never applied by Fleet —
+# create the real secret out-of-band, see k8s/MIGRATION.md step 1.
+apiVersion: fleet.cattle.io/v1alpha1
+kind: GitRepo
+metadata:
+  name: checkokay
+  namespace: fleet-local
+spec:
+  repo: https://github.com/nwebrde/CheckOkay
+  branch: main
+  paths:
+    - k8s
+  pollingInterval: 1m0s
+  targets:
+    - clusterSelector:
+        matchExpressions:
+          - key: provider.cattle.io
+            operator: NotIn
+            values:
+              - harvester
