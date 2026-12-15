@@ -135,10 +135,12 @@ spec:
           # 7.2 to match the dokku redis (7.2.4): RDB snapshots are only forward-, not
           # backward-compatible across major versions (7.x writes RDB v11, 6.2 reads v9)
           image: redis:7.2-alpine
-          # AOF + RDB snapshot: BullMQ queues (delayed/repeatable jobs) must survive restarts
+          # RDB snapshots only (no AOF): with appendonly enabled, redis 7 ignores
+          # dump.rdb on startup, which breaks one-time RDB restores. Snapshots every
+          # 20s still protect BullMQ queues across restarts.
           command: ["sh", "-c"]
           args:
-            - redis-server --requirepass "$REDIS_PASSWORD" --appendonly yes --save 20 1 --loglevel warning
+            - redis-server --requirepass "$REDIS_PASSWORD" --save 20 1 --loglevel warning
           ports:
             - containerPort: 6379
               name: redis
