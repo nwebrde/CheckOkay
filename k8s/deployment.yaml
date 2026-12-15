@@ -23,33 +23,10 @@ spec:
     spec:
       imagePullSecrets:
         - name: github-registry # ghcr.io pull secret (copied from ns default)
-      initContainers:
-        - name: wait-for-mysql
-          image: mysql:8.2
-          command: ["sh", "-c"]
-          args:
-            - until mysqladmin ping -h 127.0.0.1 -uroot -p"$MYSQL_ROOT_PASSWORD" --silent; do
-                echo "waiting for mysql..."; sleep 2;
-              done
-          env:
-            - name: MYSQL_ROOT_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: checkokay-secret
-                  key: MYSQL_ROOT_PASSWORD
-        - name: wait-for-redis
-          image: redis:6.2-alpine
-          command: ["sh", "-c"]
-          args:
-            - until redis-cli -h 127.0.0.1 -a "$REDIS_PASSWORD" --raw incr ping > /dev/null 2>&1; do
-                echo "waiting for redis..."; sleep 2;
-              done
-          env:
-            - name: REDIS_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: checkokay-secret
-                  key: REDIS_PASSWORD
+      # NOTE: no initContainers — sidecars in the same pod only start after init
+      # containers finish, so waiting on them there would deadlock. Instead the app
+      # container's CMD (migrate.js, then server) simply retries via restartPolicy
+      # until mysql/redis are up, and the readinessProbe gates traffic.
       containers:
         - name: app
           image: ghcr.io/nwebrde/checkokay:latest
