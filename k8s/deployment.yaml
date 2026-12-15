@@ -21,6 +21,8 @@ spec:
       labels:
         app: checkokay
     spec:
+      imagePullSecrets:
+        - name: github-registry # ghcr.io pull secret (copied from ns default)
       initContainers:
         - name: wait-for-mysql
           image: mysql:8.2

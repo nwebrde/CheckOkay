@@ -18,6 +18,8 @@ spec:
       labels:
         app: checkokay-website
     spec:
+      imagePullSecrets:
+        - name: github-registry # ghcr.io pull secret (copied from ns default)
       containers:
         - name: web
           image: ghcr.io/nwebrde/checkokay-website:latest
