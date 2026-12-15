@@ -132,7 +132,9 @@ spec:
               cpu: 500m
               memory: 512Mi
         - name: redis
-          image: redis:6.2-alpine
+          # 7.2 to match the dokku redis (7.2.4): RDB snapshots are only forward-, not
+          # backward-compatible across major versions (7.x writes RDB v11, 6.2 reads v9)
+          image: redis:7.2-alpine
           # AOF + RDB snapshot: BullMQ queues (delayed/repeatable jobs) must survive restarts
           command: ["sh", "-c"]
           args:
