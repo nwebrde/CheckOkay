@@ -43,12 +43,16 @@ spec:
             # BullMQ reads REDIS_URL (see server/adapters/scheduler/config.ts)
             - name: REDIS_URL
               value: "redis://:$(REDIS_PASSWORD)@127.0.0.1:6379/0"
+            # Next standalone otherwise binds to the pod IP only
+            - name: HOSTNAME
+              value: "0.0.0.0"
           readinessProbe:
             httpGet:
               path: /
               port: http
             initialDelaySeconds: 15
             periodSeconds: 10
+            timeoutSeconds: 5
           livenessProbe:
             tcpSocket:
               port: http
@@ -144,7 +148,7 @@ spec:
                   key: REDIS_PASSWORD
           readinessProbe:
             exec:
-              command: ["redis-cli", "-a", "$(REDIS_PASSWORD)", "--raw", "incr", "ping"]
+              command: ["sh", "-c", "redis-cli -a \"$REDIS_PASSWORD\" --raw incr ping"]
             initialDelaySeconds: 5
             periodSeconds: 10
           volumeMounts:
