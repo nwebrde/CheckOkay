@@ -1,5 +1,12 @@
 # Migration plan: Dokku → Rancher Kubernetes
 
+> **Status: EXECUTED 2026-12-15.** Dokku services were `checkokay-db` (mysql:8.2.0) and
+> `checkokay-redis` (redis:7.2.4). MySQL: 11 tables imported, row counts verified.
+> Redis: RDB snapshot loaded, 152 `bull:*` keys present, delayed jobs intact
+> (checkQueue: 2, queue: 1). Redis sidecar uses 7.2-alpine (RDB compat) and no AOF
+> (redis 7 ignores dump.rdb at boot when AOF is enabled). Deployment is via Fleet
+> GitRepo `checkokay` (fleet/gitrepo.yaml); secret `checkokay-secret` created out-of-band.
+
 Scope: move the CheckOkay app, its MySQL database and the BullMQ queues (Redis)
 from the Dokku host to a single-pod Kubernetes deployment (app + MySQL sidecar +
 Redis sidecar, see `k8s/deployment.yaml`).
