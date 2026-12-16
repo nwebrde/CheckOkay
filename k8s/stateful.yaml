@@ -24,6 +24,9 @@ spec:
       labels:
         app: checkokay-stateful
     spec:
+      # RWO shared-data: must co-locate with the ysendit pods on the same node
+      nodeSelector:
+        kubernetes.io/hostname: "10.0.1.180"
       imagePullSecrets:
         - name: github-registry
       containers:
