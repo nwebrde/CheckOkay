@@ -1,0 +1,126 @@
+# Stateful part of CheckOkay: MySQL + Redis as their own pod in the
+# shared-pvc namespace, mounting the one shared block volume (claim
+# "shared-data") at subPaths checkokay/mysql and checkokay/redis.
+# The stateless app pod lives in the "checkokay" namespace and reaches these
+# via the Services below (mysql.shared-pvc / redis.shared-pvc).
+# NOTE: the checkokay-secret (MYSQL_ROOT_PASSWORD, REDIS_PASSWORD) and the
+# github-registry pull secret must also exist in the shared-pvc namespace.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: checkokay-stateful
+  namespace: shared-pvc
+  labels:
+    app: checkokay-stateful
+spec:
+  replicas: 1
+  strategy:
+    type: Recreate # required: single pod owns the RWO claim
+  selector:
+    matchLabels:
+      app: checkokay-stateful
+  template:
+    metadata:
+      labels:
+        app: checkokay-stateful
+    spec:
+      imagePullSecrets:
+        - name: github-registry
+      containers:
+        - name: mysql
+          image: mysql:8.2
+          args:
+            - mysqld
+            - --default-authentication-plugin=mysql_native_password
+            - --character-set-server=utf8mb4
+            - --collation-server=utf8mb4_unicode_ci
+          ports:
+            - containerPort: 3306
+              name: mysql
+          env:
+            - name: MYSQL_DATABASE
+              value: "initio"
+            - name: MYSQL_ROOT_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: checkokay-secret
+                  key: MYSQL_ROOT_PASSWORD
+          readinessProbe:
+            exec:
+              command: ["mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$(MYSQL_ROOT_PASSWORD)", "--silent"]
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /var/lib/mysql
+              subPath: checkokay/mysql
+          resources:
+            requests:
+              cpu: 200m
+              memory: 512Mi
+            limits:
+              cpu: "2"
+              memory: 4Gi
+        - name: redis
+          # 7.2 to match the dokku redis (7.2.4): RDB snapshots are only forward-, not
+          # backward-compatible across major versions (7.x writes RDB v11, 6.2 reads v9)
+          image: redis:7.2-alpine
+          # RDB snapshots only (no AOF): with appendonly enabled, redis 7 ignores
+          # dump.rdb on startup, which breaks one-time RDB restores. Snapshots every
+          # 20s still protect BullMQ queues across restarts.
+          command: ["sh", "-c"]
+          args:
+            - redis-server --requirepass "$REDIS_PASSWORD" --save 20 1 --loglevel warning
+          ports:
+            - containerPort: 6379
+              name: redis
+          env:
+            - name: REDIS_PASSWORD
+              valueFrom:
+                secretKeyRef:
+                  name: checkokay-secret
+                  key: REDIS_PASSWORD
+          readinessProbe:
+            exec:
+              command: ["sh", "-c", "redis-cli -a \"$REDIS_PASSWORD\" --raw incr ping"]
+            initialDelaySeconds: 5
+            periodSeconds: 10
+          volumeMounts:
+            - name: data
+              mountPath: /data
+              subPath: checkokay/redis
+          resources:
+            requests:
+              cpu: 50m
+              memory: 128Mi
+            limits:
+              cpu: "1"
+              memory: 512Mi
+      volumes:
+        - name: data
+          persistentVolumeClaim:
+            claimName: shared-data
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: mysql
+  namespace: shared-pvc
+spec:
+  selector:
+    app: checkokay-stateful
+  ports:
+    - port: 3306
+      targetPort: mysql
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: redis
+  namespace: shared-pvc
+spec:
+  selector:
+    app: checkokay-stateful
+  ports:
+    - port: 6379
+      targetPort: redis

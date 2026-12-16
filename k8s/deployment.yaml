@@ -1,7 +1,10 @@
-# CheckOkay pod: Next.js app + MySQL sidecar + Redis (BullMQ) sidecar.
-# Sidecar pattern => exactly 1 replica. The app image CMD already runs the
-# drizzle migrations (packages/db/dist/migrate.js) before starting the server,
-# so schema migrations are applied automatically on every rollout.
+# CheckOkay app pod: Next.js app + BullMQ viewer. Stateless — does NOT mount
+# the shared block volume. MySQL and Redis run as a separate pod in the
+# shared-pvc namespace (see stateful.yaml) and are reached via cross-namespace
+# service DNS (mysql.shared-pvc / redis.shared-pvc, see configmap.yaml).
+# The app image CMD already runs the drizzle migrations (packages/db/dist/migrate.js)
+# before starting the server, so schema migrations are applied automatically on
+# every rollout.
 apiVersion: apps/v1
 kind: Deployment
 metadata:
@@ -12,7 +15,7 @@ metadata:
 spec:
   replicas: 1
   strategy:
-    type: Recreate # required: single pod owns the PVCs
+    type: Recreate # required: single replica, DB migrations at startup
   selector:
     matchLabels:
       app: checkokay
@@ -23,10 +26,6 @@ spec:
     spec:
       imagePullSecrets:
         - name: github-registry # ghcr.io pull secret (copied from ns default)
-      # NOTE: no initContainers — sidecars in the same pod only start after init
-      # containers finish, so waiting on them there would deadlock. Instead the app
-      # container's CMD (migrate.js, then server) simply retries via restartPolicy
-      # until mysql/redis are up, and the readinessProbe gates traffic.
       containers:
         - name: app
           image: ghcr.io/nwebrde/checkokay:latest
@@ -42,7 +41,7 @@ spec:
           env:
             # BullMQ reads REDIS_URL (see server/adapters/scheduler/config.ts)
             - name: REDIS_URL
-              value: "redis://:$(REDIS_PASSWORD)@127.0.0.1:6379/0"
+              value: "redis://:$(REDIS_PASSWORD)@redis.shared-pvc.svc.cluster.local:6379/0"
             # Next standalone otherwise binds to the pod IP only
             - name: HOSTNAME
               value: "0.0.0.0"
@@ -65,50 +64,17 @@ spec:
             limits:
               cpu: "2"
               memory: 2Gi
-        - name: mysql
-          image: mysql:8.2
-          args:
-            - mysqld
-            - --default-authentication-plugin=mysql_native_password
-            - --character-set-server=utf8mb4
-            - --collation-server=utf8mb4_unicode_ci
-          ports:
-            - containerPort: 3306
-              name: mysql
-          env:
-            - name: MYSQL_DATABASE
-              value: "initio"
-            - name: MYSQL_ROOT_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: checkokay-secret
-                  key: MYSQL_ROOT_PASSWORD
-          readinessProbe:
-            exec:
-              command: ["mysqladmin", "ping", "-h", "127.0.0.1", "-uroot", "-p$(MYSQL_ROOT_PASSWORD)", "--silent"]
-            initialDelaySeconds: 10
-            periodSeconds: 10
-          volumeMounts:
-            - name: mysql-data
-              mountPath: /var/lib/mysql
-          resources:
-            requests:
-              cpu: 250m
-              memory: 1Gi
-            limits:
-              cpu: "2"
-              memory: 4Gi
         - name: bullmq-viewer
           # Replaces the dokku app "checkokay-bullmq-viewer". Uses the fork's image
           # (github.com/nwebrde/bull-monitor, published as ghcr.io/nwebrde/bull-monitor).
-          # Must live in the same pod to reach redis at 127.0.0.1.
+          # Redis is reached over the service in the shared-pvc namespace.
           image: ghcr.io/nwebrde/bull-monitor:latest
           ports:
             - containerPort: 4000
               name: bullmq
           env:
             - name: REDIS_HOST
-              value: "127.0.0.1"
+              value: "redis.shared-pvc.svc.cluster.local"
             - name: REDIS_PORT
               value: "6379"
             - name: REDIS_DB
@@ -131,44 +97,3 @@ spec:
             limits:
               cpu: 500m
               memory: 512Mi
-        - name: redis
-          # 7.2 to match the dokku redis (7.2.4): RDB snapshots are only forward-, not
-          # backward-compatible across major versions (7.x writes RDB v11, 6.2 reads v9)
-          image: redis:7.2-alpine
-          # RDB snapshots only (no AOF): with appendonly enabled, redis 7 ignores
-          # dump.rdb on startup, which breaks one-time RDB restores. Snapshots every
-          # 20s still protect BullMQ queues across restarts.
-          command: ["sh", "-c"]
-          args:
-            - redis-server --requirepass "$REDIS_PASSWORD" --save 20 1 --loglevel warning
-          ports:
-            - containerPort: 6379
-              name: redis
-          env:
-            - name: REDIS_PASSWORD
-              valueFrom:
-                secretKeyRef:
-                  name: checkokay-secret
-                  key: REDIS_PASSWORD
-          readinessProbe:
-            exec:
-              command: ["sh", "-c", "redis-cli -a \"$REDIS_PASSWORD\" --raw incr ping"]
-            initialDelaySeconds: 5
-            periodSeconds: 10
-          volumeMounts:
-            - name: redis-data
-              mountPath: /data
-          resources:
-            requests:
-              cpu: 100m
-              memory: 256Mi
-            limits:
-              cpu: "1"
-              memory: 1Gi
-      volumes:
-        - name: mysql-data
-          persistentVolumeClaim:
-            claimName: mysql-data
-        - name: redis-data
-          persistentVolumeClaim:
-            claimName: redis-data

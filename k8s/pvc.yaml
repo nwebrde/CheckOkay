@@ -1,21 +1,16 @@
+# Single shared block volume for ALL stateful mounts of checkokay + ysendit
+# (OCI block volumes have a 50Gi minimum, so one shared volume saves budget).
+# Each app/service gets its own subPath prefix — soft isolation only (no
+# per-subPath quota, RWO same-node mounts only).
+#   checkokay/mysql, checkokay/redis   (this repo)
+#   ysendit-dev/..., ysendit-prod/...  (ysendit helm chart, existingClaim)
 apiVersion: v1
 kind: PersistentVolumeClaim
 metadata:
-  name: mysql-data
-  namespace: checkokay
+  name: shared-data
+  namespace: shared-pvc
 spec:
   accessModes: ["ReadWriteOnce"]
   resources:
     requests:
-      storage: 20Gi
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: redis-data
-  namespace: checkokay
-spec:
-  accessModes: ["ReadWriteOnce"]
-  resources:
-    requests:
-      storage: 5Gi
+      storage: 50Gi

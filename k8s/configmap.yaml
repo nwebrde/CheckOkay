@@ -1,5 +1,5 @@
 # Non-secret configuration for the CheckOkay pod.
-# App, MySQL and Redis all live in the same pod, so they reach each other via 127.0.0.1.
+# App pod lives in ns "checkokay"; MySQL/Redis live in ns "shared-pvc" (stateful.yaml).
 apiVersion: v1
 kind: ConfigMap
 metadata:
@@ -7,12 +7,12 @@ metadata:
   namespace: checkokay
 data:
   NODE_ENV: "production"
-  DATABASE_HOST: "127.0.0.1"
+  DATABASE_HOST: "mysql.shared-pvc.svc.cluster.local"
   DATABASE_PORT: "3306"
   DATABASE: "initio"
   DATABASE_USER: "root"
   # REDIS_URL is consumed by BullMQ (apps/next/server/adapters/scheduler/config.ts)
   # Password is injected from the secret below via REDIS_PASSWORD.
-  REDIS_HOST: "127.0.0.1"
+  REDIS_HOST: "redis.shared-pvc.svc.cluster.local"
   REDIS_PORT: "6379"
   REDIS_DB: "0"
