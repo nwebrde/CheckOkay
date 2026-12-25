@@ -26,7 +26,7 @@ spec:
     spec:
       # RWO shared-data: must co-locate with the ysendit pods on the same node
       nodeSelector:
-        kubernetes.io/hostname: "10.0.1.226"
+        kubernetes.io/hostname: "10.0.1.164"
       imagePullSecrets:
         - name: github-registry
       containers:
